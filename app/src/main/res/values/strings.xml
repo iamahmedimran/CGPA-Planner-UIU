@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">CGPA Planner for UIU Students</string>
+    <style name="Theme.CGPAPlanner" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#006B60</item>
+        <item name="android:windowBackground">#F6FAF8</item>
+    </style>
+</resources>

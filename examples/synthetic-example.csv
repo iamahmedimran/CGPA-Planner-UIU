@@ -1,0 +1,4 @@
+code,title,credits,prerequisites,core/elective,recommended trimester
+DEMO-001,Example foundation course,3,,core,1
+DEMO-002,Example continuation course,3,DEMO-001,core,2
+DEMO-003,Example elective,1.5,DEMO-001;DEMO-002,elective,3

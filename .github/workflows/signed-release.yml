@@ -1,0 +1,60 @@
+name: Build signed release (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test and lint
+        run: gradle --no-daemon testDebugUnitTest lintDebug
+      - name: Build signed APK and AAB
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Configure RELEASE_KEYSTORE_BASE64}"
+          : "${RELEASE_STORE_PASSWORD:?Configure RELEASE_STORE_PASSWORD}"
+          : "${RELEASE_KEY_ALIAS:?Configure RELEASE_KEY_ALIAS}"
+          : "${RELEASE_KEY_PASSWORD:?Configure RELEASE_KEY_PASSWORD}"
+          umask 077
+          export RELEASE_STORE_FILE="$RUNNER_TEMP/cgpa-release.jks"
+          trap 'rm -f "$RELEASE_STORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RELEASE_STORE_FILE"
+          gradle --no-daemon assembleRelease bundleRelease
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk release/CGPA-Planner-v1.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab release/CGPA-Planner-v1.0.0.aab
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose release/CGPA-Planner-v1.0.0.apk
+          LC_ALL=C jarsigner -verify release/CGPA-Planner-v1.0.0.aab | tee "$RUNNER_TEMP/bundle-signature.txt"
+          grep -q "jar verified" "$RUNNER_TEMP/bundle-signature.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions release/CGPA-Planner-v1.0.0.apk | tee "$RUNNER_TEMP/permissions.txt"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.txt"; then exit 1; fi
+          cp docs/RELEASE_NOTES.md docs/PRIVACY_POLICY.md release/
+          (cd release && sha256sum *.apk *.aab > SHA256SUMS.txt)
+      - name: Upload release assets (does not publish a GitHub release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CGPA-Planner-v1.0.0-release
+          path: release/
+          if-no-files-found: error
